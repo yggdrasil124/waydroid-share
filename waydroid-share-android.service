@@ -1,0 +1,13 @@
+[Unit]
+Description=Waydroid shared folder (~/android -> /sdcard/AndroidShare)
+After=local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/waydroid-share-android
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

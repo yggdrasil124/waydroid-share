@@ -1,0 +1,37 @@
+#!/bin/bash
+# Bind-mount the host folder ~/android into Waydroid as shared storage.
+# It appears inside Android as internal storage /sdcard/android.
+# Runs as root (systemd service); re-applies the mount after every session boot.
+set -u
+
+HOST_USER="yggdrasil124"
+SRC="/home/yggdrasil124/android"
+DEST="/home/yggdrasil124/.local/share/waydroid/data/media/0/AndroidShare"
+LEGACY_DEST="/home/yggdrasil124/.local/share/waydroid/data/media/0/android"
+LXC_PATH="/var/lib/waydroid/lxc"
+
+install -d -o "$HOST_USER" -g "$HOST_USER" -m 0755 "$SRC"
+
+# Remove the earlier "android" attempt (name collides with Android's own Android/ dir)
+if mountpoint -q "$LEGACY_DEST" 2>/dev/null; then
+    umount "$LEGACY_DEST" || true
+fi
+rmdir "$LEGACY_DEST" 2>/dev/null || true
+
+while :; do
+    if [ -d "$(dirname "$DEST")" ]; then
+        state="$(lxc-info -P "$LXC_PATH" -n waydroid -sH 2>/dev/null || true)"
+        if [ "$state" = "RUNNING" ]; then
+            boot="$(lxc-attach -P "$LXC_PATH" -n waydroid -- \
+                /system/bin/getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')"
+            if [ "$boot" = "1" ]; then
+                mkdir -p "$DEST"
+                if ! mountpoint -q "$DEST"; then
+                    mount --bind "$SRC" "$DEST"
+                    logger -t waydroid-share-android "bind-mounted $SRC -> $DEST"
+                fi
+            fi
+        fi
+    fi
+    sleep 5
+done
